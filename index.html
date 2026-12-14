@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Planificador Nutricional</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥗</text></svg>">
+  <meta name="theme-color" content="#0e7f78">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="apple-touch-icon" href="iconos/icono-180.png">
+  <link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+  <header class="cabecera no-print">
+    <a href="#/clientes" class="marca" aria-label="Planificador Nutricional"><span class="ico">🥗</span><span class="txt">Planificador Nutricional</span></a>
+    <nav>
+      <a href="#/clientes" data-nav="clientes" aria-label="Clientes"><span class="ico">👥<span class="globo-nav"></span></span><span class="txt">Clientes</span></a>
+      <a href="#/dietas" data-nav="dietas" aria-label="Dietas"><span class="ico">📋</span><span class="txt">Dietas</span></a>
+      <a href="#/recetas" data-nav="recetas" aria-label="Recetas"><span class="ico">📖</span><span class="txt">Recetas</span></a>
+      <a href="#/alimentos" data-nav="alimentos" aria-label="Alimentos"><span class="ico">🍎</span><span class="txt">Alimentos</span></a>
+      <a href="#/ajustes" data-nav="ajustes" aria-label="Ajustes y copias"><span class="ico">⚙️</span><span class="txt">Ajustes y copias</span></a>
+    </nav>
+  </header>
+  <div id="aviso-renov" class="no-print"></div>
+  <div id="aviso-copia" class="no-print"></div>
+  <main id="app"></main>
+  <div id="modal-raiz"></div>
+  <div id="toasts" class="no-print"></div>
+
+  <script src="js/alimentos-base.js"></script>
+  <script src="js/recetas-base.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

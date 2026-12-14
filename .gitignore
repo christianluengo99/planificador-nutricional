@@ -1,0 +1,17 @@
+# Solo se publica el PROGRAMA. Todo lo demás (datos de clientes, copias de seguridad,
+# lanzadores de Windows, ajustes locales) se queda en este ordenador.
+# Lista cerrada: se ignora todo y se permiten solo estos archivos.
+/*
+!/.gitignore
+!/index.html
+!/manifest.webmanifest
+!/sw.js
+!/LEEME.txt
+!/css/
+!/js/
+!/iconos/
+
+# por si acaso, nunca datos ni copias aunque se dejen dentro de una carpeta permitida
+*.json
+copia-*
+*datos*

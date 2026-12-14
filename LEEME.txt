@@ -1,0 +1,104 @@
+PLANIFICADOR NUTRICIONAL
+========================
+
+CÓMO ABRIRLA
+  - Icono "Planificador Nutricional" del Escritorio: abre la app en su propia
+    ventana (como un programa). Se puede anclar a la barra de tareas.
+  - La app arranca sola al encender el PC, en segundo plano y sin ventanas
+    (acceso directo en la carpeta Inicio de Windows: shell:startup). Así
+    siempre está lista. Si no estuviera en marcha, el icono la arranca.
+  - Todo lo hace "Planificador Nutricional.vbs" (en esta carpeta), que
+    enciende "servidor.ps1" (solo accesible desde este ordenador).
+  - Se abre con Chrome en modo aplicación (si no hay Chrome, con Edge).
+  Los datos se guardan en Chrome, en la dirección de la app
+  (localhost:5173). Si ya tenías datos abriendo "index.html" con doble clic,
+  pásalos con "Descargar copia de seguridad" allí y "Restaurar desde copia…"
+  en la app abierta desde el icono (o con "Abrir archivo existente…" del guardado
+  automático).
+  No muevas la carpeta ni cambies de navegador.
+
+COPIAS DE SEGURIDAD (¡importante!)
+  Los datos NO están en internet, solo en este ordenador/navegador.
+  Entra en "Ajustes y copias" > "Descargar copia de seguridad" una vez a la semana
+  y guarda el archivo .json en Google Drive, OneDrive o un pendrive.
+  Para recuperar los datos (o pasarlos a otro ordenador): "Restaurar desde copia…".
+  La app avisa arriba si hace más de 7 días que no se hace una copia.
+
+GUARDADO AUTOMÁTICO EN ARCHIVO (recomendado, solo Chrome o Edge)
+  En "Ajustes y copias" > "Crear archivo de guardado…" elige dónde guardarlo
+  (mejor dentro de la carpeta de Google Drive u OneDrive del ordenador).
+  Desde entonces cada cambio se guarda solo en ese archivo.
+  Al abrir la app otra vez, Chrome puede pedir permiso: pulsa "Reactivar"
+  (arriba o en Ajustes) y elige "Permitir en todas las visitas".
+  Si el navegador pierde los datos (o usas otro ordenador): "Abrir archivo
+  existente…", elige ese archivo y acepta "Cargar datos del archivo".
+  La app nunca sobrescribe un archivo que tenga datos más recientes o más
+  clientes sin preguntarte antes.
+
+USO RÁPIDO
+  1. Clientes > "+ Nuevo cliente" (con peso, altura, fecha de nacimiento y sexo
+     calcula IMC, metabolismo basal y gasto energético).
+  2. En la ficha del cliente > "+ Nuevo plan".
+  3. En el plan: escribe en "Añadir alimento", Enter para añadir el primero,
+     escribe los gramos y Enter otra vez para seguir con el siguiente alimento.
+  4. "Copiar este día a…" para repetir un día en el resto de la semana.
+  5. "Imprimir / PDF" > "Imprimir / Guardar como PDF" > destino "Guardar como PDF".
+  6. "Duplicar" un plan permite reutilizarlo como plantilla para otro cliente.
+
+KCAL PARA PERDER GRASA
+  El "Gasto total est." de la ficha es el de mantenimiento. Si el objetivo del
+  cliente es "Pérdida de grasa", aparece además "Kcal para perder grasa" =
+  gasto total − déficit. El déficit por defecto (500 kcal) se cambia en
+  "Ajustes y copias"; para un cliente concreto, en "Editar ficha" > "Déficit
+  para perder grasa". Esas kcal son las que se proponen al crear un plan o al
+  usar una dieta guardada. Avisa si quedan por debajo del metabolismo basal.
+
+DIETAS (PLANTILLAS)
+  En "Dietas" se guardan solas todas las dietas que creas a tus clientes.
+  Se pueden buscar por nombre, por el objetivo del cliente o por kcal
+  aproximadas (±15 %), y marcar con ⭐ las favoritas (salen primero).
+  "📋 Usar para…" copia la dieta a otro cliente (la original no cambia) y, si
+  le pones otras kcal, ajusta todas las cantidades en proporción (gramos
+  redondeados a 5 g y raciones a ¼). Después puedes retocar lo que quieras.
+  Desde la ficha de un cliente: "📋 Desde una dieta guardada".
+  Si eliminas un cliente, sus dietas se quedan en "Dietas" sin sus datos.
+
+SERVICIOS Y RENOVACIONES
+  En la ficha del cliente ("Editar ficha" o "+ Asignar servicio") elige el
+  servicio contratado (mensual, bimestral, trimestral, semestral o anual) y la
+  fecha de inicio: la app calcula cuándo le toca renovar.
+  Unos días antes (15 por defecto, se cambia en "Ajustes y copias") aparece:
+    - un número naranja junto a "Clientes" en el menú,
+    - el panel "Renovaciones pendientes" arriba en la lista de clientes,
+    - un aviso en la parte de arriba del resto de pantallas.
+  "🔄 Renovar" empieza un nuevo periodo (por defecto cuando acaba el actual) y
+  guarda el anterior en el historial. "No renueva" quita los avisos de ese
+  cliente sin borrar nada.
+
+RECETAS
+  En "Recetas" hay 27 recetas de partida (desayunos, comidas, cenas y snacks).
+  Se pueden modificar (ingredientes, gramos, raciones, preparación), duplicar,
+  borrar o crear nuevas. Los valores se calculan solos por ración.
+  En un plan, se buscan igual que un alimento (aparecen con 📖) y se indica
+  cuántas raciones toma el cliente (p. ej. 1,5).
+  Al añadir una receta a un plan, ese plan guarda su propia copia. Para
+  ajustarla a un cliente, pulsa ✏️ junto a la receta en su plan: puedes
+  cambiar los gramos o quitar ingredientes, y solo cambia en ese plan (sale
+  la etiqueta "ajustada"; "↺ Volver a la receta original" deshace los ajustes).
+  Cambiar la receta en "Recetas" solo afecta a las dietas en las que la
+  añadas después; las dietas ya hechas no cambian.
+  ⤵ convierte la receta en ingredientes sueltos (para añadir otros, etc.).
+  En el PDF se puede incluir un anexo con los ingredientes y la preparación.
+
+FOTOS DE RECETAS
+  En cada receta, "✨ Crear con IA" da un texto listo para pegar en ChatGPT,
+  Gemini o Copilot. Cuando la IA cree la imagen, descárgala y pulsa
+  "📷 Subir foto", o cópiala y pégala con Ctrl+V (también se puede arrastrar).
+  Sirven también fotos reales de tus platos. Se recortan y comprimen solas.
+  Salen en la lista de recetas, en los planes y en el PDF (se pueden ocultar).
+  En "Ajustes y copias" se ve el espacio usado (máx. ~5 MB en el navegador;
+  cada foto ocupa unos 40 KB, así que caben de sobra unas cuantas decenas).
+
+  En "Ajustes y copias" pon tus datos profesionales: salen en la cabecera del PDF.
+  En "Alimentos" puedes corregir valores o añadir productos (por 100 g).
+  La base inicial de alimentos es orientativa; conviene revisar los que más uses.
