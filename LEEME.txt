@@ -1,7 +1,23 @@
 PLANIFICADOR NUTRICIONAL
 ========================
 
-CÓMO ABRIRLA
+APP PUBLICADA (para usarla en cualquier ordenador, p. ej. el MacBook)
+  Dirección: https://christianluengo99.github.io/planificador-nutricional/
+  En internet solo está el PROGRAMA. Los datos de los clientes se guardan en
+  el navegador del ordenador donde se usa y nunca se suben a ningún sitio.
+  Instalarla en el Mac (una vez):
+    1. Abre esa dirección con Google Chrome.
+    2. Icono de instalar en la barra de direcciones (pantalla con flecha) >
+       "Instalar" (o menú ⋮ > "Enviar, guardar y compartir" > "Instalar
+       página como aplicación"). Queda en el Dock y en Launchpad.
+    3. En "Ajustes y copias", activa el guardado automático en archivo
+       (mejor en una carpeta de Google Drive) y, si hay datos de antes,
+       cárgalos con "Abrir archivo existente…" o "Restaurar desde copia…".
+  Actualizaciones: cada versión nueva que se publique llega sola la próxima
+  vez que se abra la app con internet (sin internet abre la última versión).
+  No toca los datos.
+
+CÓMO ABRIRLA EN ESTE PC (Windows)
   - Icono "Planificador Nutricional" del Escritorio: abre la app en su propia
     ventana (como un programa). Se puede anclar a la barra de tareas.
   - La app arranca sola al encender el PC, en segundo plano y sin ventanas
