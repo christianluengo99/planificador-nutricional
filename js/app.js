@@ -76,7 +76,7 @@ function cargar() {
 let db = cargar();
 function guardar(marcar = true) { // marcar: es un cambio real (fecha + guardado automático en archivo)
   if (marcar) db.guardadoEn = ahora();
-  try { localStorage.setItem(CLAVE, JSON.stringify(db)); if (marcar) programarAuto(); return true; }
+  try { localStorage.setItem(CLAVE, JSON.stringify(db)); if (marcar) { programarAuto(); programarCopia(); } return true; }
   catch (e) {
     const lleno = e.name === 'QuotaExceededError' || /quota/i.test(e.message);
     toast(lleno ? 'No hay espacio para guardar: quita alguna foto de receta.' : 'Error al guardar: ' + e.message, 'error');
@@ -298,6 +298,10 @@ function renderAvisoCopia() {
   const el = document.getElementById('aviso-copia');
   if (auto.handle && (auto.estado === 'pausa' || auto.estado === 'error')) {
     el.innerHTML = `💾 ${auto.estado === 'error' ? esc(auto.error) : 'El guardado automático en archivo está en pausa.'} <button class="btn peq" data-action="autoReactivar">▶️ Reactivar</button> <a href="#/ajustes">Ver ajustes</a>`;
+    return;
+  }
+  if (copias.handle && copias.estado !== 'activo') {
+    el.innerHTML = `🗓️ ${copias.estado === 'error' ? esc(copias.error) : 'Las copias por día están en pausa.'} <button class="btn peq" data-action="autoReactivar">▶️ Reactivar</button> <a href="#/ajustes">Ver ajustes</a>`;
     return;
   }
   const dias = db.ultimaCopia ? (Date.now() - new Date(db.ultimaCopia)) / 864e5 : Infinity;
@@ -949,6 +953,7 @@ function vistaAjustes() {
       </div>
     </div>
     ${tarjetaAuto()}
+    ${tarjetaCopias()}
     <div class="tarjeta">
       <h2>🎯 Kcal para perder grasa</h2>
       <label style="max-width:320px">Déficit por defecto (kcal/día)
@@ -1001,6 +1006,17 @@ const marco = (titulo, cuerpo, submit, txtBoton = 'Guardar', estrecho = false) =
   </form>`;
 
 const MODALES = {
+  copiasDia({ lista }) {
+    const kb = n => n > 1048576 ? fmt(n / 1048576, 1) + ' MB' : fmt(n / 1024) + ' KB';
+    return `<div class="modal estrecho">
+      <header><h2>🗓️ Copias por día</h2><button type="button" class="btn icono" data-action="cerrarModal">✕</button></header>
+      <div class="cuerpo">
+        <p class="suave" style="margin-top:0">Cada copia tiene los datos tal como quedaron al final de ese día. Antes de restaurar verás cuántos clientes y planes contiene.</p>
+        ${lista.length ? `<table><tbody>${lista.map((c, i) => `<tr><td><b>${esc(c.titulo)}</b><br><span class="suave peq">${c.previa ? 'Antes de restaurar otra, a las ' + c.hora : 'Último cambio a las ' + c.hora} · ${kb(c.bytes)}</span></td>
+          <td class="num"><button type="button" class="btn peq" data-action="copiasRestaurar" data-i="${i}">Restaurar…</button></td></tr>`).join('')}</tbody></table>`
+          : '<div class="vacio">Todavía no hay copias. La primera se hace con el primer cambio, cuando haya algún cliente o plan.</div>'}
+      </div></div>`;
+  },
   cliente({ id }) {
     const c = db.clientes.find(x => x.id === id) || {};
     const t = (k, l, extra = '') => `<label>${l}<input name="${k}" value="${esc(c[k])}" ${extra}></label>`;
@@ -1326,10 +1342,39 @@ const ACCIONES = {
     await usarArchivoAuto(h);
   },
   autoReactivar: async () => {
-    if (!auto.handle) return;
-    try { if (await auto.handle.requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error(); }
-    catch (e) { toast('El navegador no ha dado permiso para guardar en el archivo', 'error'); return; }
-    if (await conectarAuto()) toast('Guardado automático activado');
+    // primero los dos permisos (el navegador solo los pide justo después de un clic) y luego conectar
+    const permiso = async o => {
+      if (!o.handle || o.estado === 'activo') return false;
+      try { return await o.handle.requestPermission({ mode: 'readwrite' }) === 'granted'; } catch (e) { return false; }
+    };
+    const okArchivo = await permiso(auto), okCopias = await permiso(copias);
+    if ((auto.handle && auto.estado !== 'activo' && !okArchivo) || (copias.handle && copias.estado !== 'activo' && !okCopias)) toast('Falta el permiso del navegador. Pulsa «Reactivar» otra vez.', 'error');
+    if (okArchivo && await conectarAuto()) toast('Guardado automático activado');
+    if (okCopias && await conectarCopias()) toast('Copias por día activadas');
+  },
+  copiasElegir: async () => {
+    let h;
+    try { h = await window.showDirectoryPicker({ id: 'copias-planificador', mode: 'readwrite' }); } catch (e) { return; } // cancelado
+    copias.handle = h;
+    try { await idbGuardar(h, 'carpeta'); } catch (e) { toast('No se pudo recordar la carpeta para la próxima vez', 'error'); }
+    if (await conectarCopias()) toast(`Copias por día activadas en «${h.name}»`);
+  },
+  copiasVer: async () => {
+    try { abrirModal('copiasDia', { lista: await listarCopias() }); }
+    catch (e) { falloCopias(e); }
+  },
+  copiasRestaurar: async el => {
+    const c = modal?.lista[+el.dataset.i];
+    if (!c) return;
+    try { const f = await c.handle.getFile(); cerrarModal(); importarFichero(f); }
+    catch (e) { toast('No se pudo leer esa copia: ' + e.message, 'error'); }
+  },
+  copiasQuitar: async () => {
+    if (!await confirmar('¿Dejar de hacer copias por día?', `Las copias que ya hay en «${copias.handle.name}» no se borran.`, { txtSi: 'Dejar de hacer copias' })) return;
+    clearTimeout(copias.timer);
+    Object.assign(copias, { handle: null, estado: 'sin', error: '', ultimo: null, timer: null });
+    try { await idbBorrar('carpeta'); } catch (e) { /* */ }
+    render();
   },
   autoQuitar: async () => {
     if (!await confirmar('¿Dejar de guardar en el archivo?', `«${auto.handle.name}» no se borra: solo dejará de actualizarse.`, { txtSi: 'Dejar de guardar' })) return;
@@ -1613,6 +1658,7 @@ function importarFichero(file) {
       const d = JSON.parse(r.result);
       if (!d || !Array.isArray(d.clientes) || !Array.isArray(d.alimentos)) throw new Error('El fichero no parece una copia de esta app.');
       if (!await confirmar('¿Restaurar esta copia de seguridad?', `La copia contiene ${d.clientes.length} clientes, ${(d.planes || []).length} planes, ${(d.recetas || []).length} recetas y ${d.alimentos.length} alimentos.\n\nSe REEMPLAZARÁN todos los datos actuales de la app.`, { txtSi: 'Restaurar copia' })) { document.getElementById('fichero-importar').value = ''; return; }
+      await copiaAntesDeRestaurar();
       db = normalizarDatos(d); guardar(); toast('Datos restaurados'); location.hash = '#/clientes'; render();
     } catch (e) { toast('No se pudo importar: ' + e.message, 'error'); }
   };
@@ -1637,9 +1683,9 @@ function idb(modo, fn) {
     };
   });
 }
-const idbLeer = () => idb('readonly', s => s.get('archivo'));
-const idbGuardar = h => idb('readwrite', s => s.put(h, 'archivo'));
-const idbBorrar = () => idb('readwrite', s => s.delete('archivo'));
+const idbLeer = (clave = 'archivo') => idb('readonly', s => s.get(clave));
+const idbGuardar = (h, clave = 'archivo') => idb('readwrite', s => s.put(h, clave));
+const idbBorrar = (clave = 'archivo') => idb('readwrite', s => s.delete(clave));
 
 async function iniciarAuto() {
   if (!auto.soportado) return;
@@ -1729,10 +1775,103 @@ function tarjetaAuto() {
   </div>`;
 }
 
-document.addEventListener('visibilitychange', () => { if (document.hidden && auto.timer) escribirAuto(); });
+// ============ Copias por día en una carpeta ============
+// Un archivo por día de trabajo (se conservan los últimos): permite volver atrás si se borra algo por error,
+// cosa que el archivo único no permite porque también se actualiza.
+const copias = { soportado: 'showDirectoryPicker' in window, handle: null, estado: 'sin', error: '', ultimo: null, timer: null };
+const MAX_COPIAS = 30;
+const RE_COPIA = /^planificador-(\d{4}-\d{2}-\d{2})( antes de restaurar \d{6})?\.json$/;
+
+async function iniciarCopias() {
+  if (!copias.soportado) return;
+  try { copias.handle = await idbLeer('carpeta'); } catch (e) { return; }
+  if (!copias.handle) return;
+  copias.estado = 'pausa';
+  try { if (await copias.handle.queryPermission({ mode: 'readwrite' }) === 'granted') await conectarCopias(); } catch (e) { /* */ }
+  render();
+}
+
+async function conectarCopias() {
+  copias.estado = 'activo'; copias.error = '';
+  try {
+    // si hoy ya hay copia no se toca hasta el primer cambio: podría ser mejor que lo que hay ahora en la app
+    if (!(await listarCopias()).some(c => c.dia === hoy() && !c.previa)) await escribirCopia();
+  } catch (e) { falloCopias(e); }
+  render();
+  return copias.estado === 'activo';
+}
+
+function falloCopias(e) {
+  const permiso = e.name === 'NotAllowedError' || e.name === 'SecurityError';
+  copias.estado = permiso ? 'pausa' : 'error';
+  copias.error = permiso ? '' : e.name === 'NotFoundError' ? `No se encuentra la carpeta de copias «${copias.handle.name}» (¿se ha movido o borrado?).` : `No se pudo guardar la copia del día: ${e.message}`;
+  render();
+}
+
+function programarCopia() {
+  if (copias.estado !== 'activo') return;
+  clearTimeout(copias.timer);
+  copias.timer = setTimeout(escribirCopia, 2000);
+}
+
+// Con la app vacía no se copia nada: una pérdida de datos nunca debe ocupar el sitio de una copia buena.
+async function escribirCopia(sufijo = '') {
+  clearTimeout(copias.timer); copias.timer = null;
+  if (copias.estado !== 'activo' || (!db.clientes.length && !db.planes.length)) return;
+  try {
+    const h = await copias.handle.getFileHandle(`planificador-${hoy()}${sufijo}.json`, { create: true });
+    const w = await h.createWritable();
+    await w.write(JSON.stringify(db));
+    await w.close();
+    copias.ultimo = ahora();
+    const lista = await listarCopias(), normales = lista.filter(c => !c.previa), previas = lista.filter(c => c.previa);
+    for (const c of [...normales.slice(MAX_COPIAS), ...previas.slice(10)]) await copias.handle.removeEntry(c.handle.name);
+  } catch (e) { falloCopias(e); }
+}
+// con la hora, para que restaurar varias veces el mismo día no pise el estado original
+const copiaAntesDeRestaurar = () => escribirCopia(' antes de restaurar ' + new Date().toTimeString().slice(0, 8).replace(/:/g, ''));
+
+async function listarCopias() { // de la más reciente a la más antigua
+  const lista = [];
+  for await (const h of copias.handle.values()) {
+    const m = h.kind === 'file' && h.name.match(RE_COPIA);
+    if (!m) continue;
+    const f = await h.getFile();
+    if (!f.size) continue;
+    lista.push({
+      handle: h, dia: m[1], previa: !!m[2], bytes: f.size, hora: new Date(f.lastModified).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
+      titulo: new Date(m[1] + 'T12:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    });
+  }
+  return lista.sort((a, b) => b.dia.localeCompare(a.dia) || a.previa - b.previa || b.handle.name.localeCompare(a.handle.name));
+}
+
+function tarjetaCopias() {
+  if (!copias.soportado) return ''; // la tarjeta anterior ya explica que hace falta Chrome o Edge
+  const [cls, txt] = { sin: ['gris', 'Desactivadas'], activo: ['', 'Activas'], pausa: ['pronto', 'En pausa'], error: ['aviso', 'Revisar'] }[copias.estado];
+  return `<div class="tarjeta">
+    <h2>🗓️ Copias por día <span class="etiqueta ${cls}">${txt}</span></h2>
+    <p>Guarda una copia con fecha de cada día de trabajo y conserva las ${MAX_COPIAS} últimas. Sirve para volver atrás si se borra algo por error.
+      Crea una carpeta nueva solo para esto, mejor dentro de <b>Google Drive</b>.</p>
+    ${copias.handle ? `<p class="suave">Carpeta: <b>${esc(copias.handle.name)}</b>${copias.ultimo ? ` · última copia a las ${new Date(copias.ultimo).toLocaleTimeString('es-ES')}` : ''}</p>` : ''}
+    ${copias.error ? `<p style="color:var(--rojo)">⚠️ ${esc(copias.error)}</p>` : ''}
+    <div class="acciones" style="display:flex;gap:.5rem;flex-wrap:wrap">
+      ${copias.handle && copias.estado !== 'activo' ? '<button class="btn primario" data-action="autoReactivar">▶️ Reactivar</button>' : ''}
+      ${copias.estado === 'activo' ? '<button class="btn primario" data-action="copiasVer">🕑 Ver y restaurar copias…</button>' : ''}
+      <button class="btn ${copias.handle ? '' : 'primario'}" data-action="copiasElegir">📁 ${copias.handle ? 'Cambiar de carpeta…' : 'Elegir carpeta…'}</button>
+      ${copias.handle ? '<button class="btn" data-action="copiasQuitar">Dejar de hacer copias</button>' : ''}
+    </div>
+  </div>`;
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  if (auto.timer) escribirAuto();
+  if (copias.timer) escribirCopia();
+});
 
 render();
-iniciarAuto();
+iniciarAuto().then(iniciarCopias); // en orden: si se cargan los datos del archivo, la copia del día ya los incluye
 
 // App instalable: solo funciona servida por http(s) (no al abrir index.html con doble clic)
 if (location.protocol.startsWith('http')) {

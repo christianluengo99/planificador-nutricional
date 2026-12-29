@@ -51,6 +51,15 @@ GUARDADO AUTOMÁTICO EN ARCHIVO (recomendado, solo Chrome o Edge)
   La app nunca sobrescribe un archivo que tenga datos más recientes o más
   clientes sin preguntarte antes.
 
+COPIAS POR DÍA (solo Chrome o Edge)
+  En "Ajustes y copias" > "Copias por día" > "Elegir carpeta…": crea una
+  carpeta nueva solo para esto, mejor dentro de Google Drive.
+  Cada día que se cambie algo se guarda una copia con la fecha, y se conservan
+  las 30 últimas. Si se borra un cliente o un plan por error: "Ver y restaurar
+  copias…", elige un día anterior y "Restaurar…". Restaurar reemplaza TODOS
+  los datos por los de ese día; justo antes se guarda otra copia de lo que
+  había, por si hay que deshacerlo.
+
 USO RÁPIDO
   1. Clientes > "+ Nuevo cliente" (con peso, altura, fecha de nacimiento y sexo
      calcula IMC, metabolismo basal y gasto energético).
