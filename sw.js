@@ -4,7 +4,7 @@
 const CACHE = 'planificador-app';
 const ARCHIVOS = [
   './', './index.html', './manifest.webmanifest', './css/estilos.css',
-  './js/alimentos-base.js', './js/recetas-base.js', './js/app.js',
+  './js/alimentos-base.js', './js/recetas-base.js', './js/productos.js', './js/app.js',
   './iconos/icono-192.png', './iconos/icono-512.png', './iconos/icono-mascara-512.png', './iconos/icono-180.png',
 ];
 

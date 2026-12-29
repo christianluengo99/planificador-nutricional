@@ -324,3 +324,19 @@ tr.clic:hover td { background: #ecf8f6; }
 .items tr.sub-ing td:first-child { padding-left: 2rem; }
 .items tr.sub-ing.cab td { padding-left: 1rem; border-top: 2px solid var(--verde-claro); }
 .btn.icono.activo { background: var(--verde-claro); color: var(--verde-osc); }
+
+/* Productos de supermercado */
+.buscador { display: flex; gap: .5rem; align-items: stretch; }
+.buscador > input { flex: 1; min-width: 0; }
+.buscador > .btn { white-space: nowrap; }
+.busca-prod { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .8rem; }
+.busca-prod input { flex: 1 1 220px; width: auto; }
+.camara { position: relative; border-radius: var(--radio); overflow: hidden; background: #06312e; aspect-ratio: 16 / 9; }
+.camara video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.camara .guia { position: absolute; inset: 25% 15%; border: 3px solid var(--acento); border-radius: 10px; }
+.lista-prod { max-height: 46vh; overflow: auto; border: 1px solid var(--borde); border-radius: var(--radio); margin-bottom: .8rem; }
+.prod { display: flex; flex-direction: column; gap: .15rem; width: 100%; text-align: left; padding: .6rem .8rem; background: none; border: 0; border-bottom: 1px solid var(--borde); font: inherit; color: inherit; cursor: pointer; }
+.prod:last-child { border-bottom: 0; }
+.prod:hover, .prod:focus-visible { background: var(--verde-claro); }
+.mas-copias { margin-top: 1rem; }
+.mas-copias summary { cursor: pointer; color: var(--verde); font-weight: 600; margin-bottom: .7rem; width: fit-content; }

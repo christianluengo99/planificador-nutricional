@@ -29,11 +29,28 @@ function recetasIniciales(alimentos) {
   }));
 }
 
+// Versión de los valores oficiales de js/alimentos-base.js
+const BASE_OFICIAL = 1;
+const FUENTE_PROPIA = 'Corregido a mano';
+// Pasa a valores oficiales los alimentos de la base antigua que nadie ha corregido; los corregidos se respetan.
+function actualizarBaseOficial(d) {
+  const nuevos = new Map((window.ALIMENTOS_BASE || []).map(a => [a[0], a])), antiguos = window.ALIMENTOS_VALORES_ANTIGUOS || {};
+  d.alimentos.forEach(a => {
+    const v = nuevos.get(a.nombre), o = Object.hasOwn(antiguos, a.nombre) && antiguos[a.nombre];
+    if (a.fuente || !v || !o) return;
+    if (['kcal', 'prot', 'hc', 'grasa', 'fibra'].every((k, i) => Number(a[k]) === o[i])) {
+      [, , a.kcal, a.prot, a.hc, a.grasa, a.fibra, a.fuente] = v;
+    } else a.fuente = FUENTE_PROPIA;
+  });
+  d.baseOficial = BASE_OFICIAL;
+}
+
 function datosIniciales() {
-  const alimentos = (window.ALIMENTOS_BASE || []).map(([nombre, categoria, kcal, prot, hc, grasa, fibra]) =>
-    ({ id: uid(), nombre, categoria, kcal, prot, hc, grasa, fibra }));
+  const alimentos = (window.ALIMENTOS_BASE || []).map(([nombre, categoria, kcal, prot, hc, grasa, fibra, fuente]) =>
+    ({ id: uid(), nombre, categoria, kcal, prot, hc, grasa, fibra, fuente }));
   return {
     version: 1,
+    baseOficial: BASE_OFICIAL,
     profesional: { nombre: '', titulo: 'Dietista-Nutricionista', colegiado: '', telefono: '', email: '', web: '', pie: '' },
     alimentos,
     recetas: recetasIniciales(alimentos),
@@ -61,6 +78,7 @@ function normalizarDatos(d) {
     if (it.recetaId && !Array.isArray(it.ingredientes)) { const r = d.recetas.find(r => r.id === it.recetaId); if (r) { it.ingredientes = JSON.parse(JSON.stringify(r.ingredientes)); it.racionesBase = parseFloat(String(r.raciones).replace(',', '.')) || 1; } }
   })));
   d.planes.forEach(p => { p.celdas = p.celdas || {}; p.comidas = p.comidas || COMIDAS_DEF.map(n => ({ id: uid(), nombre: n })); p.objetivo = p.objetivo || { kcal: 2000, prot: 20, hc: 50, grasa: 30 }; });
+  if (d.baseOficial !== BASE_OFICIAL) actualizarBaseOficial(d);
   d.version = 1;
   return d;
 }
@@ -76,7 +94,8 @@ function cargar() {
 let db = cargar();
 function guardar(marcar = true) { // marcar: es un cambio real (fecha + guardado automático en archivo)
   if (marcar) db.guardadoEn = ahora();
-  try { localStorage.setItem(CLAVE, JSON.stringify(db)); if (marcar) { programarAuto(); programarCopia(); } return true; }
+  if (marcar) { programarAuto(); programarCopia(); } // también si el navegador está lleno: la copia en archivo sigue al día
+  try { localStorage.setItem(CLAVE, JSON.stringify(db)); return true; }
   catch (e) {
     const lleno = e.name === 'QuotaExceededError' || /quota/i.test(e.message);
     toast(lleno ? 'No hay espacio para guardar: quita alguna foto de receta.' : 'Error al guardar: ' + e.message, 'error');
@@ -296,17 +315,17 @@ function render() {
 
 function renderAvisoCopia() {
   const el = document.getElementById('aviso-copia');
-  if (auto.handle && (auto.estado === 'pausa' || auto.estado === 'error')) {
-    el.innerHTML = `💾 ${auto.estado === 'error' ? esc(auto.error) : 'El guardado automático en archivo está en pausa.'} <button class="btn peq" data-action="autoReactivar">▶️ Reactivar</button> <a href="#/ajustes">Ver ajustes</a>`;
+  if (copias.estado !== 'activo' && auto.handle && (auto.estado === 'pausa' || auto.estado === 'error')) { // con la carpeta activa, el archivo antiguo sobra
+    el.innerHTML = `💾 ${auto.estado === 'error' ? esc(auto.error) : 'El guardado en archivo está en pausa: los cambios no se están guardando fuera del navegador.'} <button class="btn peq" data-action="autoReactivar">▶️ Reactivar</button> <a href="#/ajustes">Ver ajustes</a>`;
     return;
   }
   if (copias.handle && copias.estado !== 'activo') {
-    el.innerHTML = `🗓️ ${copias.estado === 'error' ? esc(copias.error) : 'Las copias por día están en pausa.'} <button class="btn peq" data-action="autoReactivar">▶️ Reactivar</button> <a href="#/ajustes">Ver ajustes</a>`;
+    el.innerHTML = `🗓️ ${copias.estado === 'error' ? esc(copias.error) : 'Las copias de seguridad están en pausa.'} <button class="btn peq" data-action="autoReactivar">▶️ Reactivar</button> <a href="#/ajustes">Ver ajustes</a>`;
     return;
   }
   const dias = db.ultimaCopia ? (Date.now() - new Date(db.ultimaCopia)) / 864e5 : Infinity;
-  el.innerHTML = auto.estado !== 'activo' && db.clientes.length && dias > 7
-    ? `⚠️ ${db.ultimaCopia ? `Han pasado ${Math.floor(dias)} días desde la última copia de seguridad.` : 'Aún no has hecho ninguna copia de seguridad.'} Los datos solo están en este navegador. <a href="#/ajustes">Activar el guardado automático o hacer copia</a>`
+  el.innerHTML = auto.estado !== 'activo' && copias.estado !== 'activo' && db.clientes.length && dias > 7
+    ? `⚠️ ${db.ultimaCopia ? `Han pasado ${Math.floor(dias)} días desde la última copia de seguridad.` : 'Aún no has hecho ninguna copia de seguridad.'} Los datos solo están en este navegador. <a href="#/ajustes">Activar las copias automáticas</a>`
     : '';
 }
 
@@ -648,10 +667,12 @@ function buscadorHtml(clave, conRecetas) {
       ...alis.map(a => `<div class="resultado ${sel()}" data-sel data-action="${clave === 'receta' ? 'anadirIngrediente' : 'anadirItem'}" data-comida="${clave}" data-alimento="${a.id}">
         <span>${esc(a.nombre)}</span><span class="peq">${fmt(a.kcal)} kcal · P ${fmt(a.prot, 1)} · HC ${fmt(a.hc, 1)} · G ${fmt(a.grasa, 1)} /100 g</span></div>`),
     ];
-    resultados = `<div class="resultados">${filas.length ? filas.join('') : `<div class="resultado suave" data-action="nuevoAlimentoDesde" data-texto="${esc(t)}">Sin resultados · <b>+ crear alimento «${esc(t)}»</b></div>`}</div>`;
+    resultados = `<div class="resultados">${filas.length ? filas.join('') : `<div class="resultado suave" data-action="nuevoAlimentoDesde" data-texto="${esc(t)}">Sin resultados · <b>+ crear alimento «${esc(t)}»</b></div>`}
+      <div class="resultado suave" data-action="buscarProducto" data-comida="${clave}" data-texto="${esc(t)}">🛒 <b style="flex:1">Buscar «${esc(t)}» en productos de supermercado</b></div></div>`;
   }
   return `<div class="buscador">
     <input type="search" placeholder="${conRecetas ? '🔍 Añadir alimento o receta (escribe para buscar)…' : '🔍 Añadir ingrediente (escribe para buscar)…'}" autocomplete="off" data-input="buscarAlimento" data-comida="${clave}" data-key="b-${clave}" value="${buscando ? esc(ui.buscador.texto) : ''}">
+    <button type="button" class="btn" data-action="buscarProducto" data-comida="${clave}" title="Buscar un producto de supermercado o escanear su código de barras">🛒 Producto</button>
     ${resultados}
   </div>`;
 }
@@ -909,7 +930,43 @@ function vistaReceta(id) {
     </div>`;
 }
 
+// Añade un alimento a la receta o comida desde la que se ha creado o buscado
+function ponerAlimento(destino, id) {
+  if (destino === 'receta' && recetaActual()) recetaActual().ingredientes.push({ alimentoId: id, gramos: 100 });
+  else if (destino && planActual()) {
+    const plan = planActual();
+    celdaEditable(plan, ui.dia, destino).items.push({ alimentoId: id, gramos: 100 });
+    tocarPlan(plan);
+  } else return false;
+  ui.buscador = null;
+  return true;
+}
+
+// Repinta la ventana de productos sin perder el destino; ignora respuestas de una ventana ya cerrada
+function pintarProducto(cambios) { Object.assign(modal, { estado: '', error: '' }, cambios, { _id: uid() }); renderModal(); }
+async function consultarProducto(texto) {
+  texto = texto.trim();
+  if (!texto) return;
+  const m = modal, junto = texto.replace(/[\s-]/g, ''), esNumero = /^\d{6,}$/.test(junto);
+  if (esNumero && !Productos.esCodigo(junto)) { pintarProducto({ texto, lista: null, camara: false, error: 'Ese número no es un código de barras válido. Revisa las cifras.' }); return; }
+  const mio = esNumero && db.alimentos.find(a => a.codigo && a.codigo.replace(/^0+/, '') === junto.replace(/^0+/, ''));
+  if (mio) { // ya se añadió otro día: no repetirlo
+    const destino = m.paraComida;
+    cerrarModal();
+    if (ponerAlimento(destino, mio.id)) { guardar(); render(); toast(`Añadido: ${mio.nombre}`); }
+    else { render(); abrirModal('alimento', { id: mio.id }); toast('Ya tenías este producto en tu lista'); }
+    return;
+  }
+  const turno = m.turno = (m.turno || 0) + 1;
+  pintarProducto({ texto, lista: null, camara: false, estado: 'Buscando…' });
+  let res;
+  try { const p = esNumero ? [await Productos.porCodigo(junto)].filter(Boolean) : await Productos.porNombre(texto); res = { lista: p }; }
+  catch (e) { res = { error: e.message }; }
+  if (modal === m && m.turno === turno) pintarProducto(res);
+}
+
 // ============ Vista: Alimentos ============
+const fuenteTexto = a => a.fuente || (window.ALIMENTOS_VALORES_ANTIGUOS && Object.hasOwn(window.ALIMENTOS_VALORES_ANTIGUOS, a.nombre) ? '⚠️ Aproximado, sin fuente oficial: comprueba la etiqueta' : 'Añadido a mano');
 function vistaAlimentos() {
   const cats = [...new Set(db.alimentos.map(a => a.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   let lista = ui.busquedaAlimentos.trim() ? buscarAlimentos(ui.busquedaAlimentos) : [...db.alimentos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -920,14 +977,16 @@ function vistaAlimentos() {
       <div class="acciones">
         <input type="search" placeholder="Buscar alimento…" style="width:220px" data-input="buscarAlimentosLista" data-key="buscarAlimentosLista" value="${esc(ui.busquedaAlimentos)}">
         <select style="width:auto" data-input="categoria"><option value="">Todas las categorías</option>${cats.map(c => `<option ${c === ui.categoria ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <button class="btn" data-action="buscarProducto">🛒 Producto de supermercado</button>
         <button class="btn primario" data-action="nuevoAlimento">+ Nuevo alimento</button>
       </div>
     </div>
     <div class="tarjeta" style="padding:.4rem .8rem">
-      <p class="suave peq" style="margin:.5rem 0">Valores por 100 g. La base inicial es orientativa: puedes corregir cualquier valor o añadir productos concretos (con los datos de la etiqueta).</p>
+      <p class="suave peq" style="margin:.5rem 0">Valores por 100 g; los hidratos no incluyen la fibra, como en las etiquetas. Debajo de cada alimento está su fuente. Puedes corregir cualquier valor.<br>
+        Fuentes: <a href="https://doi.org/10.5281/zenodo.17550133" target="_blank" rel="noopener">CIQUAL 2025</a> (ANSES, Francia, CC BY 4.0) · <a href="https://fdc.nal.usda.gov" target="_blank" rel="noopener">USDA FoodData Central</a> (EE. UU.) · productos de <a href="https://es.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL).</p>
       <table><thead><tr><th>Alimento</th><th>Categoría</th><th class="num">kcal</th><th class="num c-p">Prot.</th><th class="num c-hc">Hidr.</th><th class="num c-g">Grasas</th><th class="num">Fibra</th><th></th></tr></thead>
       <tbody>${lista.map(a => `<tr class="clic" data-action="editarAlimento" data-id="${a.id}">
-        <td><b>${esc(a.nombre)}</b></td><td class="suave">${esc(a.categoria)}</td>
+        <td><b>${esc(a.nombre)}</b><br><span class="suave peq">${esc(fuenteTexto(a))}</span></td><td class="suave">${esc(a.categoria)}</td>
         <td class="num">${fmt(num(a.kcal))}</td><td class="num">${fmt(num(a.prot), 1)}</td><td class="num">${fmt(num(a.hc), 1)}</td><td class="num">${fmt(num(a.grasa), 1)}</td><td class="num">${fmt(num(a.fibra), 1)}</td>
         <td class="num"><button class="btn icono" title="Eliminar" data-action="borrarAlimento" data-id="${a.id}">🗑</button></td></tr>`).join('')}
       </tbody></table>
@@ -941,19 +1000,7 @@ function vistaAjustes() {
   const campo = (k, t, ph = '') => `<label>${t}<input name="${k}" value="${esc(p[k])}" placeholder="${esc(ph)}"></label>`;
   return `
     <h1>Ajustes y copias de seguridad</h1>
-    <div class="tarjeta">
-      <h2>💾 Copias de seguridad</h2>
-      <p>Todos los datos se guardan <b>solo en este navegador</b> de este ordenador. Si se borra el historial/datos del navegador se perderían, así que conviene descargar una copia de seguridad con frecuencia (por ejemplo, cada semana) y guardarla en Google Drive, OneDrive o un pendrive.</p>
-      <p class="suave">Última copia: <b>${db.ultimaCopia ? new Date(db.ultimaCopia).toLocaleString('es-ES') : 'nunca'}</b> · ${db.clientes.length} clientes · ${db.planes.length} planes · ${db.alimentos.length} alimentos</p>
-      ${barraEspacio()}
-      <div class="acciones" style="display:flex;gap:.5rem;flex-wrap:wrap">
-        <button class="btn primario" data-action="exportar">⬇️ Descargar copia de seguridad</button>
-        <button class="btn" data-action="importar">⬆️ Restaurar desde copia…</button>
-        <input type="file" id="fichero-importar" accept=".json,application/json" hidden>
-      </div>
-    </div>
-    ${tarjetaAuto()}
-    ${tarjetaCopias()}
+    ${tarjetaProteccion()}
     <div class="tarjeta">
       <h2>🎯 Kcal para perder grasa</h2>
       <label style="max-width:320px">Déficit por defecto (kcal/día)
@@ -1009,10 +1056,10 @@ const MODALES = {
   copiasDia({ lista }) {
     const kb = n => n > 1048576 ? fmt(n / 1048576, 1) + ' MB' : fmt(n / 1024) + ' KB';
     return `<div class="modal estrecho">
-      <header><h2>🗓️ Copias por día</h2><button type="button" class="btn icono" data-action="cerrarModal">✕</button></header>
+      <header><h2>🕑 Copias guardadas</h2><button type="button" class="btn icono" data-action="cerrarModal">✕</button></header>
       <div class="cuerpo">
-        <p class="suave" style="margin-top:0">Cada copia tiene los datos tal como quedaron al final de ese día. Antes de restaurar verás cuántos clientes y planes contiene.</p>
-        ${lista.length ? `<table><tbody>${lista.map((c, i) => `<tr><td><b>${esc(c.titulo)}</b><br><span class="suave peq">${c.previa ? 'Antes de restaurar otra, a las ' + c.hora : 'Último cambio a las ' + c.hora} · ${kb(c.bytes)}</span></td>
+        <p class="suave" style="margin-top:0">Hay una por cada día de trabajo, más las que guardes con el botón. Antes de restaurar verás cuántos clientes y planes contiene.</p>
+        ${lista.length ? `<table><tbody>${lista.map((c, i) => `<tr><td><b>${esc(c.titulo)}</b><br><span class="suave peq">${c.tipo === 'a mano' ? 'Guardada con el botón a las ' : c.previa ? 'Antes de restaurar otra, a las ' : 'Automática, último cambio a las '}${c.hora} · ${kb(c.bytes)}</span></td>
           <td class="num"><button type="button" class="btn peq" data-action="copiasRestaurar" data-i="${i}">Restaurar…</button></td></tr>`).join('')}</tbody></table>`
           : '<div class="vacio">Todavía no hay copias. La primera se hace con el primer cambio, cuando haya algún cliente o plan.</div>'}
       </div></div>`;
@@ -1066,8 +1113,28 @@ const MODALES = {
         <label class="ancho">Notas<textarea name="notas" rows="2">${esc(m.notas)}</textarea></label>
       </div>`, 'guardarMedicion', 'Guardar', true);
   },
-  alimento({ id, texto }) {
-    const a = db.alimentos.find(x => x.id === id) || { nombre: texto || '' };
+  producto({ texto = '', estado = '', error = '', lista = null, camara = false }) {
+    const n = (x, d = 1) => x == null ? '?' : fmt(x, d);
+    return `<form class="modal" data-submit="buscarProducto">
+      <header><h2>🛒 Producto de supermercado</h2><button type="button" class="btn icono" data-action="cerrarModal">✕</button></header>
+      <div class="cuerpo">
+        <div class="busca-prod">
+          <input name="q" aria-label="Nombre, marca o código de barras" placeholder="Nombre y marca, o número del código de barras" autocomplete="off" value="${esc(texto)}">
+          <button class="btn primario">Buscar</button>
+          <button type="button" class="btn" data-action="escanearProducto">${camara ? '⏹ Parar cámara' : '📷 Escanear'}</button>
+        </div>
+        ${camara ? '<div class="camara"><video muted playsinline></video><div class="guia"></div></div><p class="suave peq">Acerca el código a la cámara, horizontal y con buena luz. Si se ve borroso, aléjalo un poco. Si no lo lee, escribe el número que hay debajo de las barras.</p>' : ''}
+        ${estado ? `<p class="suave" role="status">${esc(estado)}</p>` : ''}
+        ${error ? `<p style="color:var(--rojo)" role="alert">${esc(error)}</p>` : ''}
+        ${lista ? (lista.length ? `<div class="lista-prod">${lista.map((p, i) => `<button type="button" class="prod" data-action="elegirProducto" data-i="${i}">
+            <span><b>${esc(p.nombre)}</b>${p.cantidad ? ` <span class="suave">${esc(p.cantidad)}</span>` : ''}${p.falta ? ' <span class="etiqueta aviso">Faltan datos</span>' : p.dudoso ? ' <span class="etiqueta pronto">Revisar: no cuadra</span>' : ''}</span>
+            <span class="peq suave">${n(p.kcal, 0)} kcal · P ${n(p.prot)} · HC ${n(p.hc)} · G ${n(p.grasa)} /100 g</span></button>`).join('')}</div>`
+          : '<div class="vacio">No se ha encontrado. Prueba con menos palabras (por ejemplo «yogur griego hacendado») o crea el alimento con los datos de la etiqueta.<br><br><button type="button" class="btn" data-action="productoAMano">+ Crear a mano</button></div>') : ''}
+        <p class="suave peq" style="margin-bottom:0">Datos de <a href="https://es.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, una base abierta que rellenan voluntarios: compáralos con la etiqueta antes de guardar.</p>
+      </div></form>`;
+  },
+  alimento({ id, texto, previo }) {
+    const a = db.alimentos.find(x => x.id === id) || previo || { nombre: texto || '' };
     const cats = [...new Set(db.alimentos.map(x => x.categoria).filter(Boolean))].sort();
     const n = (k, l) => `<label>${l}<input name="${k}" inputmode="decimal" value="${a[k] ?? ''}" ${k === 'kcal' ? 'required' : ''}></label>`;
     return marco(id ? 'Editar alimento' : 'Nuevo alimento', `
@@ -1076,7 +1143,8 @@ const MODALES = {
         <label class="ancho">Categoría<input name="categoria" list="lista-cats" value="${esc(a.categoria)}"><datalist id="lista-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
         ${n('kcal', 'kcal / 100 g *')}${n('prot', 'Proteínas (g)')}${n('hc', 'Hidratos (g)')}${n('grasa', 'Grasas (g)')}${n('fibra', 'Fibra (g)')}
       </div>
-      <p class="suave peq">Valores por 100 g de alimento.</p>`, 'guardarAlimento', 'Guardar', true);
+      ${previo ? `<p class="${previo.falta || previo.dudoso ? '' : 'suave '}peq" ${previo.falta || previo.dudoso ? 'style="color:var(--rojo)"' : ''}>${previo.falta ? '⚠️ A este producto le faltan datos: complétalos con la etiqueta.' : previo.dudoso ? '⚠️ Las kcal no cuadran con los macros: revísalo con la etiqueta.' : 'Compara los valores con la etiqueta antes de guardar.'}</p>` : ''}
+      <p class="suave peq">Valores por 100 g de alimento (100 ml en bebidas).${id ? `<br>Fuente: ${esc(fuenteTexto(a))}` : ''}</p>`, 'guardarAlimento', 'Guardar', true);
   },
   copiarDia() {
     return marco(`Copiar ${DIAS[ui.dia]} a…`, `
@@ -1306,6 +1374,26 @@ const ACCIONES = {
   imprimir: () => window.print(),
 
   nuevoAlimento: () => abrirModal('alimento'),
+  buscarProducto: el => {
+    const texto = el.dataset.texto || '';
+    abrirModal('producto', { texto, paraComida: el.dataset.comida });
+    if (texto) consultarProducto(texto);
+  },
+  elegirProducto: el => { const p = modal.lista[+el.dataset.i]; abrirModal('alimento', { previo: { ...p, categoria: 'Supermercado' }, paraComida: modal.paraComida }); },
+  productoAMano: () => abrirModal('alimento', { texto: /^\d+$/.test(modal.texto) ? '' : modal.texto, paraComida: modal.paraComida }),
+  escanearProducto: async () => {
+    const m = modal;
+    if (m.camara) { pintarProducto({ camara: false }); return; }
+    if (!navigator.mediaDevices?.getUserMedia) { pintarProducto({ error: 'Este navegador no permite usar la cámara. Escribe el número del código.' }); return; }
+    pintarProducto({ camara: true, lista: null });
+    const video = document.querySelector('#modal-raiz .camara video');
+    try { await Productos.escanear(video, codigo => { if (modal === m && m.camara) consultarProducto(codigo); }); }
+    catch (e) {
+      if (modal !== m || !m.camara) return;
+      pintarProducto({ camara: false, error: e.name === 'NotAllowedError' ? 'No hay permiso para usar la cámara. Actívalo en el icono junto a la dirección (en el Mac, también en Ajustes del Sistema > Privacidad y seguridad > Cámara > Google Chrome) o escribe el número del código.'
+        : e.name === 'NotFoundError' ? 'No se ha encontrado ninguna cámara. Escribe el número del código.' : 'No se ha podido usar la cámara. Puede que la esté usando otra app. Escribe el número del código.' });
+    }
+  },
   editarAlimento: el => abrirModal('alimento', { id: el.dataset.id }),
   borrarAlimento: async (el, ev) => {
     ev.stopPropagation();
@@ -1329,18 +1417,6 @@ const ACCIONES = {
   },
   importar: () => document.getElementById('fichero-importar').click(),
 
-  autoElegir: async () => {
-    let h;
-    try { h = await window.showSaveFilePicker({ suggestedName: 'planificador-nutricional-datos.json', types: TIPOS_AUTO }); } catch (e) { return; } // cancelado
-    await usarArchivoAuto(h);
-  },
-  autoAbrir: async () => {
-    let h;
-    try { [h] = await window.showOpenFilePicker({ types: TIPOS_AUTO }); } catch (e) { return; }
-    try { if (await h.requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error(); }
-    catch (e) { toast('El navegador no ha dado permiso para guardar en ese archivo', 'error'); return; }
-    await usarArchivoAuto(h);
-  },
   autoReactivar: async () => {
     // primero los dos permisos (el navegador solo los pide justo después de un clic) y luego conectar
     const permiso = async o => {
@@ -1350,14 +1426,21 @@ const ACCIONES = {
     const okArchivo = await permiso(auto), okCopias = await permiso(copias);
     if ((auto.handle && auto.estado !== 'activo' && !okArchivo) || (copias.handle && copias.estado !== 'activo' && !okCopias)) toast('Falta el permiso del navegador. Pulsa «Reactivar» otra vez.', 'error');
     if (okArchivo && await conectarAuto()) toast('Guardado automático activado');
-    if (okCopias && await conectarCopias()) toast('Copias por día activadas');
+    if (okCopias && await conectarCopias()) toast('Copias de seguridad activadas');
   },
   copiasElegir: async () => {
     let h;
     try { h = await window.showDirectoryPicker({ id: 'copias-planificador', mode: 'readwrite' }); } catch (e) { return; } // cancelado
     copias.handle = h;
     try { await idbGuardar(h, 'carpeta'); } catch (e) { toast('No se pudo recordar la carpeta para la próxima vez', 'error'); }
-    if (await conectarCopias()) toast(`Copias por día activadas en «${h.name}»`);
+    if (await conectarCopias()) toast(`Copias de seguridad activadas en «${h.name}»`);
+  },
+  copiaAhora: async () => {
+    if (!copias.soportado) { ACCIONES.exportar(); return; }
+    if (!copias.handle) await ACCIONES.copiasElegir();
+    else if (copias.estado !== 'activo') await ACCIONES.autoReactivar();
+    if (copias.estado !== 'activo') return;
+    if (await escribirCopia(' a mano ' + horaCompacta(), true)) { render(); toast(`Copia guardada en «${copias.handle.name}» (${db.clientes.length} clientes, ${db.planes.length} planes)`); }
   },
   copiasVer: async () => {
     try { abrirModal('copiasDia', { lista: await listarCopias() }); }
@@ -1370,7 +1453,7 @@ const ACCIONES = {
     catch (e) { toast('No se pudo leer esa copia: ' + e.message, 'error'); }
   },
   copiasQuitar: async () => {
-    if (!await confirmar('¿Dejar de hacer copias por día?', `Las copias que ya hay en «${copias.handle.name}» no se borran.`, { txtSi: 'Dejar de hacer copias' })) return;
+    if (!await confirmar('¿Dejar de hacer copias automáticas?', `Las copias que ya hay en «${copias.handle.name}» no se borran.`, { txtSi: 'Dejar de hacer copias' })) return;
     clearTimeout(copias.timer);
     Object.assign(copias, { handle: null, estado: 'sin', error: '', ultimo: null, timer: null });
     try { await idbBorrar('carpeta'); } catch (e) { /* */ }
@@ -1481,20 +1564,25 @@ const FORMULARIOS = {
     if (modal.medId) c.mediciones = c.mediciones.map(x => x.id === m.id ? m : x); else c.mediciones.push(m);
     guardar(); cerrarModal(); render();
   },
+  buscarProducto: fd => consultarProducto(fd.get('q')),
   guardarAlimento: fd => {
     const d = Object.fromEntries(fd);
     const a = { nombre: d.nombre.trim(), categoria: d.categoria.trim() };
     ['kcal', 'prot', 'hc', 'grasa', 'fibra'].forEach(k => { a[k] = num(d[k]); });
-    if (modal.id) Object.assign(alimentoPorId(modal.id), a);
-    else {
-      a.id = uid(); db.alimentos.push(a);
-      if (modal.paraComida === 'receta' && recetaActual()) {
-        recetaActual().ingredientes.push({ alimentoId: a.id, gramos: 100 }); ui.buscador = null;
-      } else if (modal.paraComida && planActual()) { // creado desde el buscador de un plan: añadirlo directamente
-        const plan = planActual();
-        celdaEditable(plan, ui.dia, modal.paraComida).items.push({ alimentoId: a.id, gramos: 100 });
-        tocarPlan(plan); ui.buscador = null;
+    if (modal.id) {
+      const v = alimentoPorId(modal.id);
+      if (['kcal', 'prot', 'hc', 'grasa', 'fibra'].some(k => num(v[k]) !== a[k])) a.fuente = FUENTE_PROPIA;
+      Object.assign(v, a);
+    } else {
+      a.id = uid();
+      const p = modal.previo;
+      if (p) {
+        a.codigo = p.codigo;
+        const igual = ['kcal', 'prot', 'hc', 'grasa', 'fibra'].every(k => num(p[k]) === a[k]);
+        a.fuente = `Open Food Facts · ${p.codigo}${igual ? '' : ' (corregido a mano)'}`;
       }
+      db.alimentos.push(a);
+      ponerAlimento(modal.paraComida, a.id);
     }
     guardar(); cerrarModal(); render(); toast('Alimento guardado');
   },
@@ -1666,10 +1754,10 @@ function importarFichero(file) {
 }
 
 // ============ Guardado automático en un archivo del ordenador ============
+// Sistema anterior a la carpeta de copias: ya no se ofrece, pero sigue funcionando para quien lo tenga activado.
 // Chrome y Edge dejan escribir en un archivo elegido por el usuario (File System Access API).
 // El acceso al archivo se recuerda en IndexedDB para las siguientes visitas.
 const auto = { soportado: 'showSaveFilePicker' in window, handle: null, estado: 'sin', error: '', ultimo: null, timer: null };
-const TIPOS_AUTO = [{ description: 'Datos del planificador', accept: { 'application/json': ['.json'] } }];
 
 function idb(modo, fn) {
   return new Promise((ok, mal) => {
@@ -1694,12 +1782,6 @@ async function iniciarAuto() {
   auto.estado = 'pausa';
   try { if (await auto.handle.queryPermission({ mode: 'readwrite' }) === 'granted') await conectarAuto(); } catch (e) { /* */ }
   render();
-}
-
-async function usarArchivoAuto(h) {
-  auto.handle = h;
-  try { await idbGuardar(h); } catch (e) { toast('No se pudo recordar el archivo para la próxima vez', 'error'); }
-  if (await conectarAuto()) toast(`Guardado automático activado en «${h.name}»`);
 }
 
 // Antes de escribir, mira qué tiene el archivo: nunca se machacan datos buenos con unos vacíos o más antiguos.
@@ -1754,33 +1836,13 @@ async function escribirAuto() {
   }
 }
 
-function tarjetaAuto() {
-  if (!auto.soportado) return `<div class="tarjeta"><h2>🔁 Guardado automático en archivo</h2>
-    <p style="margin-bottom:0">Este navegador no lo permite. Abre la app con <b>Google Chrome</b> o <b>Microsoft Edge</b> para usarlo.</p></div>`;
-  const [cls, txt] = { sin: ['gris', 'Desactivado'], activo: ['', 'Activo'], pausa: ['pronto', 'En pausa'], error: ['aviso', 'Revisar'] }[auto.estado];
-  const parado = auto.handle && auto.estado !== 'activo';
-  return `<div class="tarjeta">
-    <h2>🔁 Guardado automático en archivo <span class="etiqueta ${cls}">${txt}</span></h2>
-    <p>Cada cambio se guarda solo en un archivo de tu ordenador. Si lo creas dentro de la carpeta de <b>Google Drive</b> u <b>OneDrive</b>, además queda copia en la nube.
-      Si algún día el navegador pierde los datos, con «Abrir archivo existente» se recuperan.</p>
-    ${auto.handle ? `<p class="suave">Archivo: <b>${esc(auto.handle.name)}</b>${auto.ultimo ? ` · último guardado a las ${new Date(auto.ultimo).toLocaleTimeString('es-ES')}` : ''}</p>` : ''}
-    ${auto.error ? `<p style="color:var(--rojo)">⚠️ ${esc(auto.error)}</p>` : ''}
-    <div class="acciones" style="display:flex;gap:.5rem;flex-wrap:wrap">
-      ${parado ? `<button class="btn primario" data-action="autoReactivar">▶️ Reactivar</button>` : ''}
-      <button class="btn ${auto.handle ? '' : 'primario'}" data-action="autoElegir">📄 ${auto.handle ? 'Cambiar a un archivo nuevo…' : 'Crear archivo de guardado…'}</button>
-      <button class="btn" data-action="autoAbrir">📂 Abrir archivo existente…</button>
-      ${auto.handle ? `<button class="btn" data-action="autoQuitar">Dejar de guardar</button>` : ''}
-    </div>
-    <p class="suave peq" style="margin-bottom:0">Al volver a abrir la app, Chrome puede pedir permiso otra vez: pulsa «Reactivar» y elige «Permitir en todas las visitas».</p>
-  </div>`;
-}
-
 // ============ Copias por día en una carpeta ============
 // Un archivo por día de trabajo (se conservan los últimos): permite volver atrás si se borra algo por error,
 // cosa que el archivo único no permite porque también se actualiza.
 const copias = { soportado: 'showDirectoryPicker' in window, handle: null, estado: 'sin', error: '', ultimo: null, timer: null };
 const MAX_COPIAS = 30;
-const RE_COPIA = /^planificador-(\d{4}-\d{2}-\d{2})( antes de restaurar \d{6})?\.json$/;
+const RE_COPIA = /^planificador-(\d{4}-\d{2}-\d{2})(?: (antes de restaurar|a mano) \d{6})?\.json$/;
+const horaCompacta = () => new Date().toTimeString().slice(0, 8).replace(/:/g, '');
 
 async function iniciarCopias() {
   if (!copias.soportado) return;
@@ -1794,8 +1856,23 @@ async function iniciarCopias() {
 async function conectarCopias() {
   copias.estado = 'activo'; copias.error = '';
   try {
-    // si hoy ya hay copia no se toca hasta el primer cambio: podría ser mejor que lo que hay ahora en la app
-    if (!(await listarCopias()).some(c => c.dia === hoy() && !c.previa)) await escribirCopia();
+    const lista = await listarCopias(), ultima = lista.find(c => !c.previa);
+    // si la carpeta tiene datos más nuevos, o la app está vacía, ofrecer cargarlos antes de escribir nada
+    if (ultima) {
+      let d = null;
+      try { d = JSON.parse(await (await ultima.handle.getFile()).text()); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
+      if (d && Array.isArray(d.clientes) && Array.isArray(d.alimentos) && ((d.guardadoEn || '') > (db.guardadoEn || '') && (d.clientes.length || d.planes?.length) || (d.clientes.length && !db.clientes.length))) {
+        const si = await confirmar('La carpeta tiene otros datos',
+          `La última copia (${ultima.titulo}, ${ultima.hora}) tiene ${d.clientes.length} clientes y ${(d.planes || []).length} planes.\nEn la app ahora hay ${db.clientes.length} clientes y ${db.planes.length} planes.\n\n¿Cargar los datos de la copia? Se reemplazarán los de la app.`,
+          { txtSi: 'Cargar la copia' });
+        if (!si) {
+          copias.estado = 'error'; copias.error = `No se está guardando en «${copias.handle.name}» para no pisar los datos que ya tiene.`;
+          render(); return false;
+        }
+        db = normalizarDatos(d); guardar(false); toast('Datos cargados desde la copia');
+      }
+    }
+    if (!lista.some(c => c.dia === hoy() && !c.tipo)) await escribirCopia();
   } catch (e) { falloCopias(e); }
   render();
   return copias.estado === 'activo';
@@ -1811,25 +1888,26 @@ function falloCopias(e) {
 function programarCopia() {
   if (copias.estado !== 'activo') return;
   clearTimeout(copias.timer);
-  copias.timer = setTimeout(escribirCopia, 2000);
+  copias.timer = setTimeout(() => escribirCopia(), 2000);
 }
 
 // Con la app vacía no se copia nada: una pérdida de datos nunca debe ocupar el sitio de una copia buena.
-async function escribirCopia(sufijo = '') {
-  clearTimeout(copias.timer); copias.timer = null;
-  if (copias.estado !== 'activo' || (!db.clientes.length && !db.planes.length)) return;
+async function escribirCopia(sufijo = '', forzar = false) {
+  if (!sufijo) { clearTimeout(copias.timer); copias.timer = null; }
+  if (copias.estado !== 'activo' || (!forzar && !db.clientes.length && !db.planes.length)) return false;
   try {
     const h = await copias.handle.getFileHandle(`planificador-${hoy()}${sufijo}.json`, { create: true });
     const w = await h.createWritable();
     await w.write(JSON.stringify(db));
     await w.close();
     copias.ultimo = ahora();
-    const lista = await listarCopias(), normales = lista.filter(c => !c.previa), previas = lista.filter(c => c.previa);
-    for (const c of [...normales.slice(MAX_COPIAS), ...previas.slice(10)]) await copias.handle.removeEntry(c.handle.name);
-  } catch (e) { falloCopias(e); }
+    const lista = await listarCopias(), de = t => lista.filter(c => c.tipo === t);
+    for (const c of [...de('').slice(MAX_COPIAS), ...de('a mano').slice(20), ...de('antes de restaurar').slice(10)]) await copias.handle.removeEntry(c.handle.name);
+    return true;
+  } catch (e) { falloCopias(e); return false; }
 }
 // con la hora, para que restaurar varias veces el mismo día no pise el estado original
-const copiaAntesDeRestaurar = () => escribirCopia(' antes de restaurar ' + new Date().toTimeString().slice(0, 8).replace(/:/g, ''));
+const copiaAntesDeRestaurar = () => escribirCopia(' antes de restaurar ' + horaCompacta());
 
 async function listarCopias() { // de la más reciente a la más antigua
   const lista = [];
@@ -1839,28 +1917,42 @@ async function listarCopias() { // de la más reciente a la más antigua
     const f = await h.getFile();
     if (!f.size) continue;
     lista.push({
-      handle: h, dia: m[1], previa: !!m[2], bytes: f.size, hora: new Date(f.lastModified).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
+      handle: h, dia: m[1], tipo: m[2] || '', previa: m[2] === 'antes de restaurar', cambio: f.lastModified, bytes: f.size, hora: new Date(f.lastModified).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
       titulo: new Date(m[1] + 'T12:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
     });
   }
-  return lista.sort((a, b) => b.dia.localeCompare(a.dia) || a.previa - b.previa || b.handle.name.localeCompare(a.handle.name));
+  return lista.sort((a, b) => b.dia.localeCompare(a.dia) || b.cambio - a.cambio);
 }
 
-function tarjetaCopias() {
-  if (!copias.soportado) return ''; // la tarjeta anterior ya explica que hace falta Chrome o Edge
-  const [cls, txt] = { sin: ['gris', 'Desactivadas'], activo: ['', 'Activas'], pausa: ['pronto', 'En pausa'], error: ['aviso', 'Revisar'] }[copias.estado];
+// Único apartado de copias en Ajustes
+function tarjetaProteccion() {
+  const activo = copias.estado === 'activo', parado = copias.handle ? !activo : auto.handle && auto.estado !== 'activo';
+  const [cls, txt] = parado ? ['aviso', 'Revisar'] : activo ? ['', 'Protegidos'] : auto.estado === 'activo' ? ['pronto', 'Protección parcial'] : ['aviso', 'Sin proteger'];
+  const explica = parado ? 'Las copias están paradas: los cambios de ahora solo están en este navegador. Pulsa «Reactivar» y elige «Permitir en todas las visitas».'
+    : activo ? `Todo se guarda solo en la carpeta <b>${esc(copias.handle.name)}</b>, con una copia por cada día de trabajo (las ${MAX_COPIAS} últimas).${copias.ultimo ? ` Última copia: hoy a las ${new Date(copias.ultimo).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}.` : ''}`
+    : !copias.soportado ? 'Este navegador no permite las copias automáticas. Abre la app con <b>Google Chrome</b> o <b>Microsoft Edge</b>, o descarga una copia de vez en cuando.'
+    : `${auto.estado === 'activo' ? `Los cambios se guardan en el archivo <b>${esc(auto.handle.name)}</b>, pero no hay copias de días anteriores.` : 'Los datos solo están en este navegador y se perderían si se borra.'} Elige una carpeta una sola vez y todo se guardará solo. Mejor una carpeta nueva dentro de <b>Google Drive</b>.`;
   return `<div class="tarjeta">
-    <h2>🗓️ Copias por día <span class="etiqueta ${cls}">${txt}</span></h2>
-    <p>Guarda una copia con fecha de cada día de trabajo y conserva las ${MAX_COPIAS} últimas. Sirve para volver atrás si se borra algo por error.
-      Crea una carpeta nueva solo para esto, mejor dentro de <b>Google Drive</b>.</p>
-    ${copias.handle ? `<p class="suave">Carpeta: <b>${esc(copias.handle.name)}</b>${copias.ultimo ? ` · última copia a las ${new Date(copias.ultimo).toLocaleTimeString('es-ES')}` : ''}</p>` : ''}
-    ${copias.error ? `<p style="color:var(--rojo)">⚠️ ${esc(copias.error)}</p>` : ''}
+    <h2>🛡️ Copias de seguridad <span class="etiqueta ${cls}">${txt}</span></h2>
+    <p>${explica}</p>
+    ${[copias.error, !activo && auto.error].filter(Boolean).map(e => `<p style="color:var(--rojo)">⚠️ ${esc(e)}</p>`).join('')}
     <div class="acciones" style="display:flex;gap:.5rem;flex-wrap:wrap">
-      ${copias.handle && copias.estado !== 'activo' ? '<button class="btn primario" data-action="autoReactivar">▶️ Reactivar</button>' : ''}
-      ${copias.estado === 'activo' ? '<button class="btn primario" data-action="copiasVer">🕑 Ver y restaurar copias…</button>' : ''}
-      <button class="btn ${copias.handle ? '' : 'primario'}" data-action="copiasElegir">📁 ${copias.handle ? 'Cambiar de carpeta…' : 'Elegir carpeta…'}</button>
-      ${copias.handle ? '<button class="btn" data-action="copiasQuitar">Dejar de hacer copias</button>' : ''}
+      ${parado ? '<button class="btn primario" data-action="autoReactivar">▶️ Reactivar</button>' : ''}
+      ${!copias.handle && copias.soportado ? '<button class="btn primario" data-action="copiasElegir">📁 Elegir carpeta…</button>' : ''}
+      ${activo || !copias.soportado ? '<button class="btn primario" data-action="copiaAhora">💾 Guardar copia ahora</button>' : ''}
+      ${activo ? '<button class="btn" data-action="copiasVer">🕑 Ver y restaurar copias…</button>' : ''}
     </div>
+    <details class="mas-copias"><summary>Más opciones</summary>
+      <div class="acciones" style="display:flex;gap:.5rem;flex-wrap:wrap">
+        <button class="btn" data-action="exportar">⬇️ Descargar una copia</button>
+        <button class="btn" data-action="importar">⬆️ Restaurar desde un archivo…</button>
+        <input type="file" id="fichero-importar" accept=".json,application/json" hidden>
+        ${copias.handle ? '<button class="btn" data-action="copiasElegir">📁 Cambiar de carpeta…</button><button class="btn" data-action="copiasQuitar">Dejar de hacer copias</button>' : ''}
+      </div>
+      ${auto.handle ? `<p class="suave">${auto.estado === 'activo' ? 'También se guarda' : 'Antes se guardaba'} en el archivo <b>${esc(auto.handle.name)}</b> (sistema anterior).${activo ? ' Con la carpeta ya no hace falta.' : ''} <button class="btn peq" data-action="autoQuitar">Dejar de usar el archivo</button></p>` : ''}
+      <p class="suave">${db.clientes.length} clientes · ${db.planes.length} planes · ${db.alimentos.length} alimentos</p>
+      ${barraEspacio()}
+    </details>
   </div>`;
 }
 

@@ -10,9 +10,9 @@ APP PUBLICADA (para usarla en cualquier ordenador, p. ej. el MacBook)
     2. Icono de instalar en la barra de direcciones (pantalla con flecha) >
        "Instalar" (o menú ⋮ > "Enviar, guardar y compartir" > "Instalar
        página como aplicación"). Queda en el Dock y en Launchpad.
-    3. En "Ajustes y copias", activa el guardado automático en archivo
-       (mejor en una carpeta de Google Drive) y, si hay datos de antes,
-       cárgalos con "Abrir archivo existente…" o "Restaurar desde copia…".
+    3. En "Ajustes y copias" > "Elegir carpeta…", elige la carpeta de las
+       copias (mejor dentro de Google Drive). Si ya tiene copias de antes, la
+       app ofrece cargar los datos.
   Actualizaciones: cada versión nueva que se publique llega sola la próxima
   vez que se abra la app con internet (sin internet abre la última versión).
   No toca los datos.
@@ -28,37 +28,46 @@ CÓMO ABRIRLA EN ESTE PC (Windows)
   - Se abre con Chrome en modo aplicación (si no hay Chrome, con Edge).
   Los datos se guardan en Chrome, en la dirección de la app
   (localhost:5173). Si ya tenías datos abriendo "index.html" con doble clic,
-  pásalos con "Descargar copia de seguridad" allí y "Restaurar desde copia…"
-  en la app abierta desde el icono (o con "Abrir archivo existente…" del guardado
-  automático).
+  pásalos con "Más opciones" > "Descargar una copia" allí y "Restaurar desde
+  un archivo…" en la app abierta desde el icono.
   No muevas la carpeta ni cambies de navegador.
 
 COPIAS DE SEGURIDAD (¡importante!)
-  Los datos NO están en internet, solo en este ordenador/navegador.
-  Entra en "Ajustes y copias" > "Descargar copia de seguridad" una vez a la semana
-  y guarda el archivo .json en Google Drive, OneDrive o un pendrive.
-  Para recuperar los datos (o pasarlos a otro ordenador): "Restaurar desde copia…".
-  La app avisa arriba si hace más de 7 días que no se hace una copia.
+  Los datos NO están en internet, solo en este ordenador/navegador. Todo está
+  en "Ajustes y copias" > "Copias de seguridad":
+  - Una sola vez: "Elegir carpeta…". Crea una carpeta nueva solo para esto,
+    mejor dentro de Google Drive. Desde entonces cada cambio se guarda solo
+    ahí, con una copia por cada día de trabajo (se conservan las 30 últimas).
+    Las copias automáticas necesitan Google Chrome o Microsoft Edge.
+  - "Guardar copia ahora": guarda una copia aparte en ese momento, por ejemplo
+    antes de hacer un cambio grande (se conservan las 20 últimas).
+  - "Ver y restaurar copias…": para volver atrás si se borra algo por error.
+    Restaurar reemplaza TODOS los datos por los de esa copia; justo antes se
+    guarda otra de lo que había, por si hay que deshacerlo.
+  - Si aparece "Reactivar" (arriba o en Ajustes), púlsalo y elige "Permitir en
+    todas las visitas": hasta entonces no se está guardando en la carpeta.
+  - En otro ordenador, o si el navegador pierde los datos: elige la misma
+    carpeta y acepta "Cargar la copia".
+  - "Más opciones": descargar una copia suelta, restaurar desde un archivo,
+    cambiar de carpeta y ver el espacio usado.
+  El guardado en un solo archivo (sistema anterior) sigue funcionando si ya
+  estaba activado; con la carpeta ya no hace falta.
 
-GUARDADO AUTOMÁTICO EN ARCHIVO (recomendado, solo Chrome o Edge)
-  En "Ajustes y copias" > "Crear archivo de guardado…" elige dónde guardarlo
-  (mejor dentro de la carpeta de Google Drive u OneDrive del ordenador).
-  Desde entonces cada cambio se guarda solo en ese archivo.
-  Al abrir la app otra vez, Chrome puede pedir permiso: pulsa "Reactivar"
-  (arriba o en Ajustes) y elige "Permitir en todas las visitas".
-  Si el navegador pierde los datos (o usas otro ordenador): "Abrir archivo
-  existente…", elige ese archivo y acepta "Cargar datos del archivo".
-  La app nunca sobrescribe un archivo que tenga datos más recientes o más
-  clientes sin preguntarte antes.
-
-COPIAS POR DÍA (solo Chrome o Edge)
-  En "Ajustes y copias" > "Copias por día" > "Elegir carpeta…": crea una
-  carpeta nueva solo para esto, mejor dentro de Google Drive.
-  Cada día que se cambie algo se guarda una copia con la fecha, y se conservan
-  las 30 últimas. Si se borra un cliente o un plan por error: "Ver y restaurar
-  copias…", elige un día anterior y "Restaurar…". Restaurar reemplaza TODOS
-  los datos por los de ese día; justo antes se guarda otra copia de lo que
-  había, por si hay que deshacerlo.
+ALIMENTOS Y PRODUCTOS DE SUPERMERCADO
+  Los valores son por 100 g y debajo de cada alimento se ve su fuente:
+  - CIQUAL 2025, tabla oficial francesa (ANSES), licencia CC BY 4.0,
+    https://doi.org/10.5281/zenodo.17550133
+  - USDA FoodData Central, base oficial de Estados Unidos (dominio público).
+  Los marcados "Aproximado" (queso tipo Burgos, lomo embuchado, chorizo y
+  mermelada sin azúcar) no tienen equivalente oficial: usa los de la etiqueta.
+  Si corriges un valor a mano, las actualizaciones no lo cambian.
+  "🛒 Producto de supermercado" (en Alimentos, y "🛒 Producto" en cada comida
+  y receta) busca por nombre y marca, o por código de barras: con la cámara
+  ("📷 Escanear"), escribiendo el número o con un lector USB.
+  Los productos salen de Open Food Facts (es.openfoodfacts.org, licencia
+  ODbL), una base abierta que rellenan voluntarios: NO es oficial. Compara
+  siempre los valores con la etiqueta antes de guardar.
+  Necesita internet y solo se envía el texto o el código que se busca.
 
 USO RÁPIDO
   1. Clientes > "+ Nuevo cliente" (con peso, altura, fecha de nacimiento y sexo
@@ -125,5 +134,4 @@ FOTOS DE RECETAS
   cada foto ocupa unos 40 KB, así que caben de sobra unas cuantas decenas).
 
   En "Ajustes y copias" pon tus datos profesionales: salen en la cabecera del PDF.
-  En "Alimentos" puedes corregir valores o añadir productos (por 100 g).
-  La base inicial de alimentos es orientativa; conviene revisar los que más uses.
+  En "Alimentos" puedes corregir valores o añadir alimentos (por 100 g).
