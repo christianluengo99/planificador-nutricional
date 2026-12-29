@@ -76,8 +76,17 @@ USO RÁPIDO
   3. En el plan: escribe en "Añadir alimento", Enter para añadir el primero,
      escribe los gramos y Enter otra vez para seguir con el siguiente alimento.
   4. "Copiar este día a…" para repetir un día en el resto de la semana.
-  5. "Imprimir / PDF" > "Imprimir / Guardar como PDF" > destino "Guardar como PDF".
-  6. "Duplicar" un plan permite reutilizarlo como plantilla para otro cliente.
+  5. "Guardar" confirma que el plan está guardado; "Guardar y finalizar" además
+     vuelve a la ficha del cliente. Los cambios también se guardan solos.
+  6. "Imprimir / PDF" > "Imprimir / Guardar como PDF" > destino "Guardar como PDF".
+  7. "Duplicar" un plan permite reutilizarlo como plantilla para otro cliente.
+
+REAJUSTAR UN DÍA
+  Si un día se pasa más de un 10 % en kcal o en algún macro (barra roja), sale
+  el botón "⚖️ Reajustar". Sombrea en rojo los alimentos y recetas que conviene
+  bajar y propone una cantidad para cada uno. Pulsa la cantidad para aplicarla
+  o escribe la que quieras; nada cambia hasta entonces. Es una propuesta
+  matemática: decide tú qué tiene sentido para cada cliente.
 
 KCAL PARA PERDER GRASA
   El "Gasto total est." de la ficha es el de mantenimiento. Si el objetivo del

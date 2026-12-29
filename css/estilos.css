@@ -340,3 +340,10 @@ tr.clic:hover td { background: #ecf8f6; }
 .prod:hover, .prod:focus-visible { background: var(--verde-claro); }
 .mas-copias { margin-top: 1rem; }
 .mas-copias summary { cursor: pointer; color: var(--verde); font-weight: 600; margin-bottom: .7rem; width: fit-content; }
+
+/* Reajustar un día que se pasa de macros */
+.franja-reajuste { display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #fdecea; border: 1px solid #f3b8b0; border-radius: var(--radio); padding: .7rem 1rem; margin-bottom: 1rem; }
+.franja-reajuste > div { flex: 1 1 320px; }
+table.items tr.reajuste > td { background: #fbd9d5; }
+table.items tr.reajuste > td.exceso { color: #a5281b; font-weight: 700; }
+.btn.sugerida { margin-top: .3rem; background: #fff; border-color: var(--rojo); color: #a5281b; }

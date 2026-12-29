@@ -525,9 +525,71 @@ function graficoPeso(meds) {
 }
 
 // ============ Vista: Editor de plan ============
+const LIMITE_ALTO = 1.1; // a partir del 110 % del objetivo la barra sale en rojo
+const NOMBRES_MACRO = { kcal: 'kcal', prot: 'proteínas', hc: 'hidratos', grasa: 'grasas' };
+const listaTexto = l => l.length > 1 ? l.slice(0, -1).join(', ') + (/^hi/.test(l.at(-1)) ? ' e ' : ' y ') + l.at(-1) : l[0] || '';
+const macrosPasados = (m, og) => Object.keys(NOMBRES_MACRO).filter(k => og[k] > 0 && m[k] / og[k] > LIMITE_ALTO);
+
+// Propone qué cantidades bajar para que ninguna barra quede en rojo. No cambia nada del plan.
+// Busca pocos cambios y que quiten lo que sobra sin dejar cortos los demás macros.
+function proponerReajuste(plan, d) {
+  const og = objetivosGramos(plan.objetivo), total = macrosDia(plan, d), pasados = macrosPasados(total, og);
+  if (!pasados.length) return null;
+  const claves = Object.keys(NOMBRES_MACRO).filter(k => og[k] > 0);
+  const lista = [];
+  plan.comidas.forEach(com => celda(plan, d, com.id).items.forEach((it, i) => {
+    const cant = num(it.recetaId ? it.raciones : it.gramos), m = macrosItem(it);
+    if (!(cant > 0) || !(m.kcal > 0)) return;
+    lista.push({ clave: `${com.id}|${i}`, cant, nueva: cant, paso: it.recetaId ? .25 : cant <= 30 ? 1 : 5, v: Object.fromEntries(claves.map(k => [k, m[k] / og[k]])) });
+  }));
+  const suma = Object.fromEntries(claves.map(k => [k, total[k] / og[k]])), inicio = { ...suma };
+  const con = (x, n) => Object.fromEntries(claves.map(k => [k, suma[k] + x.v[k] * (n - x.nueva) / x.cant]));
+  const coste = (t, x, n) => claves.reduce((c, k) => c + (pasados.includes(k) ? Math.max(0, t[k] - 1) ** 2 : 0) + .4 * Math.max(0, Math.min(1, inicio[k]) - t[k]) ** 2, 0)
+    + (n < x.cant ? .001 + .01 * (1 - n / x.cant) ** 2 : 0);
+  const maximo = t => Math.max(...pasados.map(k => t[k]));
+  for (const minimo of [.4, 0]) { // primero sin bajar nada de más de un 60 %; si no basta, se puede llegar a quitar
+    for (let vuelta = 0; vuelta < 60 && maximo(suma) > 1.03; vuelta++) {
+      let mejor = null, gana = 1e-4;
+      for (const x of lista) {
+        const ahoraMismo = coste(suma, x, x.nueva);
+        for (let n = Math.floor((x.cant - 1e-9) / x.paso) * x.paso; n >= x.cant * minimo - 1e-9; n -= x.paso) {
+          const g = ahoraMismo - coste(con(x, n), x, n);
+          if (g > gana) { gana = g; mejor = { x, n }; }
+        }
+      }
+      if (!mejor) break;
+      Object.assign(suma, con(mejor.x, mejor.n)); mejor.x.nueva = mejor.n;
+    }
+    if (maximo(suma) <= LIMITE_ALTO) break;
+  }
+  // deshacer los cambios que al final no hacen falta
+  lista.filter(x => x.nueva < x.cant).sort((a, b) => (a.cant - a.nueva) / a.cant - (b.cant - b.nueva) / b.cant).forEach(x => {
+    const t = con(x, x.cant);
+    if (maximo(t) <= 1.05) { Object.assign(suma, t); x.nueva = x.cant; }
+  });
+  return {
+    pasados, cambios: new Map(lista.filter(x => x.nueva < x.cant).map(x => [x.clave, x.nueva])),
+    final: Object.fromEntries(claves.map(k => [k, suma[k] * og[k]])),
+    cortos: claves.filter(k => k !== 'kcal' && suma[k] < .9), siguen: pasados.filter(k => suma[k] > LIMITE_ALTO),
+  };
+}
+
+// Franja bajo las barras: aparece solo si alguna está en rojo
+function franjaReajuste(plan, d, r) {
+  const pasados = macrosPasados(macrosDia(plan, d), objetivosGramos(plan.objetivo));
+  if (!pasados.length) return '';
+  const nombres = l => listaTexto(l.map(k => NOMBRES_MACRO[k]));
+  return `<div class="franja-reajuste">
+    <div><b>Este día se pasa en ${nombres(pasados)}.</b>${r ? ` ${r.cambios.size ? `Baja lo sombreado en rojo; pulsa la cantidad sugerida para aplicarla. Quedaría en ${Object.entries(r.final).map(([k, v]) => k === 'kcal' ? `${fmt(v)} kcal` : `${fmt(v)} g de ${NOMBRES_MACRO[k]}`).join(' · ')}.` : ''}
+      ${r.siguen.length ? `<br>Solo bajando cantidades no se corrige del todo (${nombres(r.siguen)}): revisa también el objetivo del plan.` : ''}
+      ${r.cortos.length ? `<br>Faltarían ${nombres(r.cortos)}: compénsalo con algún alimento que aporte sobre todo eso.` : ''}` : ''}</div>
+    <button class="btn peq ${r ? '' : 'primario'}" data-action="reajustar">${r ? 'Quitar sombreado' : '⚖️ Reajustar'}</button>
+  </div>`;
+}
+
 function barraProg(valor, objetivo) {
   const pct = objetivo ? valor / objetivo * 100 : 0;
-  const cls = pct < 90 ? 'bajo' : pct > 110 ? 'alto' : '';
+  const cls = pct < 90 ? 'bajo' : pct > LIMITE_ALTO * 100 ? 'alto' : '';
   return `<div class="barra-prog"><div class="${cls}" style="width:${Math.min(pct, 100)}%"></div></div>`;
 }
 
@@ -538,6 +600,7 @@ function vistaPlan(id) {
   const o = plan.objetivo, og = objetivosGramos(o);
   const sumaPct = num(o.prot) + num(o.hc) + num(o.grasa);
   const vGet = get(c), vObj = kcalObjetivo(c);
+  const botonesGuardar = '<button class="btn" data-action="guardarPlan">💾 Guardar</button><button class="btn primario" data-action="finalizarPlan">✅ Guardar y finalizar</button>';
 
   const pestanas = DIAS.map((d, i) => {
     const m = macrosDia(plan, i);
@@ -550,7 +613,8 @@ function vistaPlan(id) {
       <h1 style="margin:0">${esc(plan.nombre)}</h1>
       <div class="acciones">
         <button class="btn" data-action="gestionarComidas">🍽 Comidas del día</button>
-        <a class="btn primario" href="#/plan/${plan.id}/imprimir">🖨️ Imprimir / PDF</a>
+        <a class="btn" href="#/plan/${plan.id}/imprimir">🖨️ Imprimir / PDF</a>
+        ${botonesGuardar}
       </div>
     </div>
     ${c.alergias ? `<div class="tarjeta" style="border-color:#f3b8b0;background:#fff6f5;padding:.7rem 1rem;margin-bottom:1rem"><b style="color:var(--rojo)">⚠ Alergias / intolerancias:</b> ${esc(c.alergias)}</div>` : ''}
@@ -575,12 +639,17 @@ function vistaPlan(id) {
       <h2>Recomendaciones generales</h2>
       <p class="suave peq" style="margin-top:0">Aparecen al final del PDF (hidratación, cocinado, horarios, alternativas…).</p>
       <textarea rows="5" data-input="planCampo" data-campo="recomendaciones" placeholder="Ej.: Beber 1,5–2 L de agua al día. Cocinar a la plancha, horno o vapor…">${esc(plan.recomendaciones)}</textarea>
+    </div>
+    <div class="barra" style="margin-top:1rem">
+      <span class="suave peq">Los cambios también se guardan solos mientras escribes.</span>
+      <div class="acciones">${botonesGuardar}</div>
     </div>`;
 }
 
 function vistaDia(plan, d) {
   const og = objetivosGramos(plan.objetivo);
   const m = macrosDia(plan, d);
+  const reajuste = ui.reajustar === `${plan.id}|${d}` ? proponerReajuste(plan, d) : null;
   const total = (nombre, cls, v, obj, ud) => `<div class="total"><div class="cab"><span class="${cls}">${nombre}</span><span><b>${fmt(v)}</b> / ${fmt(obj)} ${ud}</span></div>${barraProg(v, obj)}</div>`;
   return `
     <div class="totales">
@@ -589,6 +658,7 @@ function vistaDia(plan, d) {
       ${total('Hidratos', 'c-hc', m.hc, og.hc, 'g')}
       ${total('Grasas', 'c-g', m.grasa, og.grasa, 'g')}
     </div>
+    ${franjaReajuste(plan, d, reajuste)}
     <div class="barra" style="margin-bottom:.8rem">
       <h2 style="margin:0">${DIAS[d]}</h2>
       <div class="acciones">
@@ -597,25 +667,26 @@ function vistaDia(plan, d) {
       </div>
     </div>
     <div class="comidas">
-      ${plan.comidas.map(com => vistaComida(plan, d, com)).join('')}
+      ${plan.comidas.map(com => vistaComida(plan, d, com, reajuste)).join('')}
     </div>`;
 }
 
-function vistaComida(plan, d, com) {
+function vistaComida(plan, d, com, reajuste) {
   const x = celda(plan, d, com.id);
   const m = sumar(x.items.map(macrosItem));
   return `<div class="tarjeta comida">
     <h3>${esc(com.nombre)} <span class="peq suave">${fmt(m.kcal)} kcal · <span class="c-p">P ${fmt(m.prot)}</span> · <span class="c-hc">HC ${fmt(m.hc)}</span> · <span class="c-g">G ${fmt(m.grasa)}</span></span></h3>
     ${x.items.length ? `<table class="items"><thead><tr><th>Alimento / receta</th><th class="num col-g">Cantidad</th><th class="num">kcal</th><th class="num c-p">P</th><th class="num c-hc">HC</th><th class="num c-g">G</th><th></th></tr></thead><tbody>
-      ${x.items.map((it, i) => filaItem(it, i, com.id)).join('')}</tbody></table>` : ''}
+      ${x.items.map((it, i) => filaItem(it, i, com.id, reajuste)).join('')}</tbody></table>` : ''}
     ${buscadorHtml(com.id, true)}
     <textarea class="nota-comida" rows="1" placeholder="Nota u opciones (p. ej. «Infusión sin azúcar» o «Alternativa: …»)" data-input="nota" data-comida="${com.id}">${esc(x.nota)}</textarea>
   </div>`;
 }
 
 // Fila de un elemento del plan (alimento o receta)
-function filaItem(it, i, comidaId) {
+function filaItem(it, i, comidaId, reajuste) {
   const mi = macrosItem(it);
+  const nueva = reajuste?.cambios.get(`${comidaId}|${i}`), exceso = k => nueva != null && reajuste.pasados.includes(k) ? ' exceso' : '';
   const input = (valor, ud) => `<input class="gramos" type="text" inputmode="decimal" data-input="gramos" data-comida="${comidaId}" data-i="${i}" data-key="g-${comidaId}-${i}" value="${esc(valor)}"> ${ud}`;
   let nombre, cantidad, extra = '', sub = '';
   if (it.recetaId) {
@@ -639,9 +710,10 @@ function filaItem(it, i, comidaId) {
     nombre = a ? esc(a.nombre) : '<span style="color:var(--rojo)">(alimento eliminado)</span>';
     cantidad = input(it.gramos, 'g');
   }
-  return `<tr>
+  if (nueva != null) cantidad += `<br><button class="btn peq sugerida" data-action="aplicarReajuste" data-comida="${comidaId}" data-i="${i}" data-valor="${nueva}" title="${nueva ? 'Poner esta cantidad' : 'Quitarlo de esta comida'}">${nueva ? `↓ ${fmt(nueva, 2)} ${it.recetaId ? 'rac.' : 'g'}` : '✕ Quitar'}</button>`;
+  return `<tr${nueva != null ? ' class="reajuste"' : ''}>
     <td>${nombre}</td><td class="num">${cantidad}</td>
-    <td class="num">${fmt(mi.kcal)}</td><td class="num">${fmt(mi.prot, 1)}</td><td class="num">${fmt(mi.hc, 1)}</td><td class="num">${fmt(mi.grasa, 1)}</td>
+    <td class="num${exceso('kcal')}">${fmt(mi.kcal)}</td><td class="num${exceso('prot')}">${fmt(mi.prot, 1)}</td><td class="num${exceso('hc')}">${fmt(mi.hc, 1)}</td><td class="num${exceso('grasa')}">${fmt(mi.grasa, 1)}</td>
     <td class="num" style="white-space:nowrap">${extra}<button class="btn icono" title="Quitar" data-action="quitarItem" data-comida="${comidaId}" data-i="${i}">✕</button></td>
   </tr>${sub}`;
 }
@@ -1373,6 +1445,28 @@ const ACCIONES = {
   quitarFilaComida: el => el.closest('.fila').remove(),
   imprimir: () => window.print(),
 
+  // cada cambio ya se guarda solo: esto lo confirma y escribe las copias sin esperar
+  guardarPlan: () => {
+    if (!planActual() || !guardar()) return false; // guardar() ya avisa si falla
+    if (auto.timer) escribirAuto();
+    if (copias.timer) escribirCopia();
+    toast('Plan guardado');
+    return true;
+  },
+  finalizarPlan: () => {
+    const p = planActual();
+    if (!ACCIONES.guardarPlan()) return;
+    ui.reajustar = null; ui.buscador = null;
+    location.hash = db.clientes.some(c => c.id === p.clienteId) ? `#/cliente/${p.clienteId}` : '#/dietas';
+  },
+  reajustar: () => { const k = `${planActual().id}|${ui.dia}`; ui.reajustar = ui.reajustar === k ? null : k; render(); },
+  aplicarReajuste: el => {
+    const p = planActual(), items = celdaEditable(p, ui.dia, el.dataset.comida).items, it = items[+el.dataset.i], v = +el.dataset.valor;
+    if (!it) return;
+    if (v) it[it.recetaId ? 'raciones' : 'gramos'] = v; else { items.splice(+el.dataset.i, 1); ui.recetaAbierta = null; }
+    tocarPlan(p); render();
+    if (!macrosPasados(macrosDia(p, ui.dia), objetivosGramos(p.objetivo)).length) toast('Listo: este día ya no se pasa de ningún macro');
+  },
   nuevoAlimento: () => abrirModal('alimento'),
   buscarProducto: el => {
     const texto = el.dataset.texto || '';
